@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1115">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Antrenman">
+  <meta name="format-detection" content="telephone=no">
+  <title>Antrenman</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="app" aria-live="polite"></main>
+  <div id="timer" class="timer hidden" role="status"></div>
+  <nav id="nav" class="nav">
+    <button data-nav="home">Bugün</button>
+    <button data-nav="stretch">Esneme</button>
+    <button data-nav="history">Geçmiş</button>
+    <button data-nav="backup">Yedek</button>
+  </nav>
+  <div id="sheet" class="sheet hidden" role="dialog" aria-modal="true"></div>
+  <input id="importFile" type="file" accept="application/json,.json" hidden>
+  <script src="program.js"></script>
+  <script src="logic.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -152,5 +152,50 @@ test('aynı key farklı seanslarda aynı tipte', function () {
   });
 });
 
+console.log('Isınma verisi');
+var WARM_COUNTS = { ustA: [9, 4], ustB: [9, 4], altA: [8, 5], altB: [6, 0], bonus: [3, 0] };
+test('5 seansın her birinde ısınma var', function () {
+  eq(Object.keys(P.sessions).filter(function (k) { return Array.isArray(P.warmups[k]); }).length, 5);
+});
+Object.keys(WARM_COUNTS).forEach(function (k) {
+  test(k + ' ısınma: ' + WARM_COUNTS[k][0] + ' madde, ' + WARM_COUNTS[k][1] + ' rampa seti', function () {
+    var list = P.warmups[k];
+    var subs = list.reduce(function (n, it) { return n + (it.sub ? it.sub.length : 0); }, 0);
+    eq([list.length, subs], WARM_COUNTS[k]);
+  });
+});
+test('Üst A ve Üst B aynı ısınmayı kullanır', function () { eq(P.warmups.ustA, P.warmups.ustB); });
+
+// Vault varsa ısınma maddeleri metin metin karşılaştırılır (vault bu repoda değil; yoksa atlanır).
+var fs = require('fs');
+var VAULT_MD = process.env.GLOWUP_VAULT_MD || '';
+function parseVaultWarmups(md) {
+  var lines = md.split(/\r?\n/), out = {}, cur = null, inSec = false;
+  var map = [[/^Üst A ve Üst B/, ['ustA', 'ustB']], [/^Alt A/, ['altA']], [/^Alt B/, ['altB']], [/^Bonus/, ['bonus']]];
+  lines.forEach(function (ln) {
+    if (/^## /.test(ln)) { inSec = /^## Isınma protokolü/.test(ln); cur = null; return; }
+    if (!inSec) return;
+    var h = ln.match(/^### (.*)/);
+    if (h) {
+      cur = []; map.forEach(function (m) { if (m[0].test(h[1])) m[1].forEach(function (k) { out[k] = cur; }); });
+      return;
+    }
+    if (!cur) return;
+    var it = ln.match(/^\d+\.\s+(.*)$/);
+    if (it) { cur.push({ text: it[1].trim() }); return; }
+    var sb = ln.match(/^\s+-\s+(.*)$/);
+    if (sb && cur.length) { var last = cur[cur.length - 1]; (last.sub || (last.sub = [])).push(sb[1].trim()); }
+  });
+  return out;
+}
+if (fs.existsSync(VAULT_MD)) {
+  var vw = parseVaultWarmups(fs.readFileSync(VAULT_MD, 'utf8'));
+  Object.keys(P.sessions).forEach(function (k) {
+    test(k + ' ısınması vault ile birebir aynı', function () { eq(P.warmups[k], vw[k]); });
+  });
+} else {
+  console.log('  --   vault bulunamadı, birebir karşılaştırma atlandı (' + VAULT_MD + ')');
+}
+
 console.log('\n' + passed + ' geçti, ' + failed + ' kaldı');
 process.exit(failed ? 1 : 0);

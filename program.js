@@ -19,10 +19,66 @@
  *   superset: aynı değeri taşıyan hareketler birlikte gösterilir (tur)
  *   rir    : hedef RIR metni
  *   skipOnBonusWeek: true ise aynı hafta Cumartesi bonus kaydedildiyse "Bu hafta atla"
+ *
+ * Isınma (PROGRAM.warmups, seans anahtarıyla): kaynak vault'taki
+ *   "## Isınma protokolü (gün gün)" bölümü. Her madde { text, sub? } — text vault'taki
+ *   maddenin aynısı, sub rampa setleri. Üst A ve Üst B aynı listeyi kullanır.
+ *   Isınma işaretleri seansla saklanır ama "Son:" ve ilerleme önerisini etkilemez.
  */
 (function (root) {
+  // Isınma protokolü — vault: 50-Antrenman/Antrenman Programı.md, "Isınma protokolü (gün gün)"
+  var WARMUP_UST = [
+    { text: 'Genel: 3 dk bisiklet, eliptik ya da tempolu yürüyüş.' },
+    { text: 'Kol çevirme: öne 10, geriye 10.' },
+    { text: 'Band pull-apart: 15.' },
+    { text: 'Band ya da sopayla omuz geçirme (pass-through): 10.' },
+    { text: 'Band dış rotasyon (dirsek gövdede): her kol 12.' },
+    { text: 'Hafif face pull: 15.' },
+    { text: 'Günün ilk press hareketine rampa:', sub: [
+      'Boş bar x 10',
+      "Çalışma ağırlığının ~%50'si x 8 (bench 120 için 60)",
+      '~%70 x 4 (85)',
+      '~%85 x 2 (100)'
+    ] },
+    { text: 'İlk çekiş hareketinden (row, pulldown, barfiks) önce: hafif 1 set x 10.' },
+    { text: 'Lateral raise ve izolasyonlarda ayrı ısınma gerekmez; istersen ilk sete çok hafif x 10.' }
+  ];
+  var WARMUPS = {
+    ustA: WARMUP_UST,
+    ustB: WARMUP_UST,
+    altA: [
+      { text: 'Genel: 3 dk bisiklet ya da eliptik.' },
+      { text: 'Bacak sallama: öne-arkaya her bacak 10, yana her bacak 10.' },
+      { text: 'Kalça çevirme (ayakta, diz yukarıda dışa doğru): her taraf 8.' },
+      { text: 'Ayak bileği diz-duvar itişi: her taraf 10.' },
+      { text: 'Bodyweight squat, altta 2 sn bekle: 10.' },
+      { text: 'Glute bridge: 10.' },
+      { text: 'Squat rampası:', sub: [
+        'Boş bar x 10',
+        '~%45 x 8 (60)',
+        '~%65 x 5 (85)',
+        '~%80 x 3 (105)',
+        '~%90 x 1 (115)'
+      ] },
+      { text: 'Leg press ve diğerleri: ilk harekette hafif 1 set x 10, sonrakilerde gerekmez.' }
+    ],
+    altB: [
+      { text: 'Genel: 3 dk bisiklet ya da eliptik.' },
+      { text: "Bacak sallama ve kalça çevirme (Alt A'daki gibi)." },
+      { text: 'Kalçadan menteşe (hip hinge), boş bar ya da sopayla: 10.' },
+      { text: 'Glute bridge: 10.' },
+      { text: 'RDL rampası: boş bar x 10, ~%50 x 8, ~%70 x 4, ~%85 x 2.' },
+      { text: 'Hack squat: hafif 1 set x 10, orta 1 set x 5.' }
+    ],
+    bonus: [
+      { text: 'Genel: 3 dk eliptik.' },
+      { text: 'Kol çevirme 10/10, band pull-apart 15, band dış rotasyon her kol 12.' },
+      { text: 'Her hareketin ilk setinden önce çok hafif 1 set x 10-12.' }
+    ]
+  };
+
   var PROGRAM = {
-    version: 'v1 (2026-12-07)',
+    version: 'v1 + ısınma (2026-12-07)',
     sessions: {
       ustA: {
         name: 'Üst A',
@@ -98,6 +154,8 @@
     },
     // Haftanın günü (0 = Pazar ... 6 = Cumartesi) → seans anahtarı. null = dinlenme (esneme).
     schedule: { 0: 'altB', 1: 'ustA', 2: 'altA', 3: null, 4: null, 5: 'ustB', 6: 'bonus' },
+    warmups: WARMUPS,
+    warmupNote: "Her seans ~8-10 dk. Statik (bekletmeli) esneme yok; hareketler dinamik. Isınma setleri tükenişe gitmez, yorulmadan bitirilir. Örnek ağırlıklar Antrenman Kaydı'ndaki son değerlerden (bench 120, squat 130); çalışma ağırlığı değişince yüzdelerle güncellenir.",
     stretches: [
       { name: 'Kedi-inek', dose: '10 yavaş tekrar', target: 'Omurga ısınma' },
       { name: 'Open book (yan yatarak göğüs açma)', dose: 'Her yön 8', target: 'Üst sırt rotasyonu' },

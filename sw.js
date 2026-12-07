@@ -1,6 +1,6 @@
 /* Service worker: tüm dosyaları önbelleğe alır, çevrimdışı çalışır.
  * Bir dosya değişince CACHE sürümünü artır (README'ye bak), yoksa telefon eski sürümü gösterir. */
-var CACHE = 'glowup-tracker-v1';
+var CACHE = 'glowup-tracker-v2';
 var FILES = [
   './',
   './index.html',

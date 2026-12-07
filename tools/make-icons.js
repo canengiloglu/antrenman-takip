@@ -1,5 +1,5 @@
 // İkonları üretir (bağımlılıksız): node tools/make-icons.js
-// Koyu zemin üzerinde açık yeşil dambıl.
+// Siyah zemin üzerinde iOS yeşili (#30D158) dambıl.
 var fs = require('fs'), path = require('path'), zlib = require('zlib');
 
 function crc32(buf) {
@@ -18,7 +18,7 @@ function chunk(type, data) {
   return Buffer.concat([len, td, crc]);
 }
 function png(size) {
-  var bg = [0x0f, 0x11, 0x15], fg = [0xb8, 0xf3, 0x5a];
+  var bg = [0x00, 0x00, 0x00], fg = [0x30, 0xd1, 0x58]; // v2: iOS siyah + iOS yeşili
   var s = size / 180;
   function inRect(x, y, x0, y0, x1, y1) { return x >= x0 * s && x < x1 * s && y >= y0 * s && y < y1 * s; }
   function isFg(x, y) {

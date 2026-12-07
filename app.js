@@ -1,4 +1,7 @@
-/* Antrenman takip — arayüz. Mantık logic.js'te, program verisi program.js'te. */
+/* Antrenman takip — arayüz (v2, iOS yerel görünüm). Mantık logic.js'te, program verisi program.js'te.
+ * Kayıt biçimi v1 ile aynı (anahtar 'glowup-tracker.v1'); v2 yalnız isteğe bağlı alanlar ekler:
+ *   active.warmup / sessions[].warmup — işaretlenen ısınma maddeleri ('3', '7.2' gibi kimlikler).
+ *   Isınma "Son:" değerlerine ve ilerleme önerisine karışmaz (yalnız entries okunur). */
 (function () {
   'use strict';
   var P = window.PROGRAM, L = window.Logic;
@@ -27,7 +30,28 @@
   var data = load();
   function save() { localStorage.setItem(STORE_KEY, JSON.stringify(data)); }
 
-  var ui = { view: 'home', exKey: null, openHist: null };
+  var ui = { view: 'home', exKey: null, openHist: null, warmOpen: null };
+
+  // ---------- ikonlar (satır içi SVG) ----------
+  var ICON = {
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    chev: '<path d="M9 5.5l6.5 6.5L9 18.5"/>',
+    back: '<path d="M15 5.5L8.5 12l6.5 6.5"/>',
+    up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+    down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    flame: '<path d="M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.6 2.8-5.6 4-8.8.3 2 1.4 3.3 2.6 4 0-2.6 1.5-5 3.4-7 .3 3.4 3 5.6 3 10.4 0 4.6-2.8 7.6-6.5 7.6z"/>',
+    stretch: '<circle cx="12" cy="4.5" r="1.8"/><path d="M4 9.5l8 1.5 8-1.5M12 11v4.5M12 15.5L8.5 21M12 15.5l3.5 5.5"/>',
+    dumbbell: '<path d="M6.5 7v10M3.5 9.5v5M17.5 7v10M20.5 9.5v5M6.5 12h11"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    share: '<path d="M12 15V3.5M7.5 8L12 3.5 16.5 8M5 12v7.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V12"/>',
+    download: '<path d="M12 3.5V15M7.5 10.5L12 15l4.5-4.5M5 17v2.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V17"/>',
+    moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>'
+  };
+  function ic(name, cls) {
+    return '<svg class="i' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + ICON[name] + '</svg>';
+  }
+  var CHEV = ic('chev', 'chev');
 
   // ---------- yardımcılar ----------
   function esc(s) {
@@ -40,11 +64,16 @@
     var p = s.split('-');
     return p[2] + '.' + p[1] + '.' + p[0] + ' ' + L.DAY_NAMES[L.dayOfWeek(s)];
   }
+  var MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+  function longDate(s) {
+    var p = s.split('-');
+    return L.DAY_NAMES[L.dayOfWeek(s)] + ', ' + (+p[2]) + ' ' + MONTHS[+p[1] - 1];
+  }
   function unitOf(ex) { return ex.type === 'cardio' ? 'dk' : (data.units[ex.key] || ex.unit); }
   function repsText(ex) {
     if (ex.type === 'cardio') return ex.minutes[0] + '-' + ex.minutes[1] + ' dk';
     var r = Array.isArray(ex.reps) ? ex.reps[0] + '-' + ex.reps[1] : ex.reps;
-    return (ex.superset ? ex.sets + ' tur x ' : ex.sets + ' x ') + r;
+    return (ex.superset ? ex.sets + ' tur × ' : ex.sets + ' × ') + r;
   }
   function findEx(key) {
     var keys = Object.keys(P.sessions);
@@ -57,17 +86,24 @@
   function numStr(n) { return n == null || n === '' ? '' : String(n).replace('.', ','); }
   function toast(msg) {
     var t = document.createElement('div');
-    t.className = 'toast'; t.textContent = msg;
+    t.className = 'toast'; t.innerHTML = ic('check') + '<span>' + esc(msg) + '</span>';
     document.body.appendChild(t);
     setTimeout(function () { t.remove(); }, 1800);
   }
+  function setsLine(sets, ex) {
+    return sets.map(function (s) { return L.formatSet(s, ex).replace('x', '×'); }).join(' · ');
+  }
 
-  // Sayfa içi onay (alert/confirm kullanılmaz)
-  function ask(html, buttons) {
-    $sheet.innerHTML = '<div class="panel">' + html + '<div class="row">' +
-      buttons.map(function (b, i) {
-        return '<button data-sheet="' + i + '" class="' + (b.cls || '') + '">' + esc(b.label) + '</button>';
-      }).join('') + '</div></div>';
+  // Sayfa içi onay — iOS action sheet (alert/confirm kullanılmaz).
+  // buttons: [{ label, cls: 'strong'|'danger', action, cancel: true }]
+  function ask(title, msgHtml, buttons) {
+    var main = '', cancel = '';
+    buttons.forEach(function (b, i) {
+      var btn = '<button data-sheet="' + i + '" class="opt ' + (b.cancel ? 'cancel' : '') + ' ' + (b.cls || '') + '">' + esc(b.label) + '</button>';
+      if (b.cancel) cancel += btn; else main += btn;
+    });
+    $sheet.innerHTML = '<div class="panel"><div class="box"><div class="msg"><h2>' + esc(title) + '</h2><p>' + msgHtml + '</p></div>' +
+      main + '</div>' + cancel + '</div>';
     $sheet.classList.remove('hidden');
     $sheet.onclick = function (e) {
       if (e.target === $sheet) { closeSheet(); return; }
@@ -114,30 +150,30 @@
   }
   function renderTimer() {
     var t = data.timer;
-    if (!t) { $timer.classList.add('hidden'); $timer.innerHTML = ''; return; }
+    if (!t) { $timer.classList.add('hidden'); $timer.innerHTML = ''; $timer.setAttribute('data-mode', ''); return; }
     var left = Math.ceil((t.endsAt - Date.now()) / 1000);
     $timer.classList.remove('hidden');
     if (left > 0) {
-      $timer.classList.remove('done');
-      var html = '<div class="grow" style="flex:1"><div class="lbl">Dinlenme · ' + esc(t.label) + '</div>' +
-        '<div class="t">' + L.formatDuration(left) + '</div></div>' +
-        '<button data-act="timer-add">+30 sn</button><button data-act="timer-skip">Atla</button>';
       if ($timer.getAttribute('data-mode') !== 'run') {
-        $timer.innerHTML = html; $timer.setAttribute('data-mode', 'run');
+        $timer.classList.remove('done', 'pulse');
+        $timer.innerHTML = '<div class="grow"><div class="lbl">Dinlenme · ' + esc(t.label) + '</div>' +
+          '<div class="t">' + L.formatDuration(left) + '</div></div>' +
+          '<button class="pill" data-act="timer-add">+30 sn</button><button class="pill" data-act="timer-skip">Atla</button>';
+        $timer.setAttribute('data-mode', 'run');
       } else {
         $timer.querySelector('.t').textContent = L.formatDuration(left);
       }
     } else {
       if ($timer.getAttribute('data-mode') !== 'done') {
         $timer.classList.add('done');
-        $timer.innerHTML = '<div style="flex:1"><div class="lbl">' + esc(t.label) + '</div><div class="t">Dinlenme bitti</div></div>' +
-          '<button data-act="timer-skip">Kapat</button>';
+        $timer.innerHTML = '<div class="grow"><div class="lbl">' + esc(t.label) + '</div><div class="t">Dinlenme bitti</div></div>' +
+          '<button class="pill" data-act="timer-skip">Kapat</button>';
         $timer.setAttribute('data-mode', 'done');
       }
       if (!t.beeped) {
         t.beeped = true; save();
         // Geç fark edildiyse (ekran kilitliydi) eski bip çalınmaz, yalnız görsel uyarı
-        if (Date.now() - t.endsAt < 5000) beep();
+        if (Date.now() - t.endsAt < 5000) { beep(); $timer.classList.add('pulse'); }
       }
     }
   }
@@ -145,11 +181,85 @@
     var b = e.target.closest('[data-act]');
     if (!b || !data.timer) return;
     if (b.getAttribute('data-act') === 'timer-add') {
-      data.timer.endsAt += 30000; save(); renderTimer();
+      data.timer.endsAt = Math.max(data.timer.endsAt, Date.now()) + 30000;
+      data.timer.beeped = false; save(); renderTimer();
     } else {
-      data.timer = null; save(); $timer.setAttribute('data-mode', ''); renderTimer();
+      data.timer = null; save(); renderTimer();
     }
   });
+
+  // ---------- ısınma ----------
+  function warmList(key) { return (P.warmups && P.warmups[key]) || []; }
+  function warmItemDone(item, i, ids) {
+    if (item.sub) {
+      for (var j = 0; j < item.sub.length; j++) if (ids.indexOf((i + 1) + '.' + (j + 1)) < 0) return false;
+      return true;
+    }
+    return ids.indexOf(String(i + 1)) >= 0;
+  }
+  function warmCount(key, ids) {
+    var list = warmList(key), n = 0;
+    list.forEach(function (it, i) { if (warmItemDone(it, i, ids || [])) n++; });
+    return { done: n, total: list.length };
+  }
+  function toggleWarm(id) {
+    var a = data.active, ids = a.warmup || (a.warmup = []);
+    var list = warmList(a.sessionKey);
+    var before = warmCount(a.sessionKey, ids);
+    var parts = id.split('.'), i = +parts[0] - 1, item = list[i];
+    if (!item) return;
+    function set(x, on) {
+      var p = ids.indexOf(x);
+      if (on && p < 0) ids.push(x);
+      if (!on && p >= 0) ids.splice(p, 1);
+    }
+    if (item.sub && parts.length === 1) {
+      var allOn = warmItemDone(item, i, ids);
+      item.sub.forEach(function (s, j) { set((i + 1) + '.' + (j + 1), !allOn); });
+    } else {
+      set(id, ids.indexOf(id) < 0);
+    }
+    save();
+    var after = warmCount(a.sessionKey, ids);
+    if (after.done === after.total && before.done < before.total) {
+      ui.warmOpen = null; // otomatik kapanır
+      toast('Isınma tamam');
+    }
+  }
+  // "Genel: 3 dk ..." → kalın başlık + açıklama; metnin kendisi aynen gösterilir
+  function warmText(text) {
+    var k = text.indexOf(': ');
+    if (k > 0 && k < 48) return '<b>' + esc(text.slice(0, k + 1)) + '</b> ' + esc(text.slice(k + 2));
+    return esc(text);
+  }
+  function viewWarm(a) {
+    var list = warmList(a.sessionKey);
+    if (!list.length) return '';
+    var ids = a.warmup || [], c = warmCount(a.sessionKey, ids);
+    var complete = c.done === c.total;
+    var open = ui.warmOpen === null ? !complete : ui.warmOpen;
+    var h = '<div class="group warm' + (open ? ' open' : '') + (complete ? ' done' : '') + '">' +
+      '<button class="cell head" data-warmtoggle aria-expanded="' + open + '">' +
+      '<span class="ico-box">' + ic(complete ? 'check' : 'flame') + '</span>' +
+      '<span class="grow"><span class="t1">' + (complete ? 'Isınma tamam' : 'Isınma') + '</span>' +
+      (complete ? '' : '<span class="t2" style="display:block">~8-10 dk · dinamik</span>') + '</span>' +
+      '<span class="count">' + c.done + '/' + c.total + '</span>' + CHEV + '</button>';
+    if (!complete) h += '<div class="bar"><i style="width:' + Math.round(c.done / c.total * 100) + '%"></i></div>';
+    if (open) {
+      list.forEach(function (it, i) {
+        var id = String(i + 1), on = warmItemDone(it, i, ids);
+        h += '<button class="cell sep' + (on ? ' on' : '') + '" data-warm="' + id + '">' +
+          '<span class="tick">' + ic('check') + '</span><span class="grow t1">' + warmText(it.text) + '</span></button>';
+        (it.sub || []).forEach(function (s, j) {
+          var sid = id + '.' + (j + 1), son = ids.indexOf(sid) >= 0;
+          h += '<button class="cell subc sep in54' + (son ? ' on' : '') + '" data-warm="' + sid + '">' +
+            '<span class="tick">' + ic('check') + '</span><span class="grow t1">' + esc(s) + '</span></button>';
+        });
+      });
+      h += '<div class="warm-note sep">' + esc(P.warmupNote || '') + '</div>';
+    }
+    return h + '</div>';
+  }
 
   // ---------- seans ----------
   function startSession(key) {
@@ -170,7 +280,8 @@
       }
       entries[ex.key] = arr;
     });
-    data.active = { sessionKey: key, date: today(), startedAt: Date.now(), entries: entries };
+    data.active = { sessionKey: key, date: today(), startedAt: Date.now(), entries: entries, warmup: [] };
+    ui.warmOpen = null;
     save();
     ui.view = 'session';
     render(); window.scrollTo(0, 0);
@@ -180,10 +291,11 @@
     if (data.active) {
       if (data.active.sessionKey === key) { ui.view = 'session'; render(); return; }
       var cur = P.sessions[data.active.sessionKey].name;
-      ask('<h2>Yarım seans var</h2><p>' + esc(cur) + ' (' + fmtDate(data.active.date) + ') bitirilmedi. ' +
-        'Yeni seans başlarsa yarım seansın girişleri silinir.</p>', [
-        { label: 'Yarım seansa dön', cls: 'btn-primary', action: function () { ui.view = 'session'; render(); } },
-        { label: 'Sil, yenisini başlat', cls: 'btn-danger', action: function () { startSession(key); } }
+      ask('Yarım seans var', esc(cur) + ' (' + fmtDate(data.active.date) + ') bitirilmedi. ' +
+        'Yeni seans başlarsa yarım seansın girişleri silinir.', [
+        { label: 'Yarım seansa dön', cls: 'strong', action: function () { go('session'); } },
+        { label: 'Sil, yenisini başlat', cls: 'danger', action: function () { startSession(key); } },
+        { label: 'Vazgeç', cancel: true }
       ]);
       return;
     }
@@ -205,48 +317,82 @@
       if (done.length) { entries[ex.key] = done; count += done.length; }
     });
     var end = Date.now();
-    data.sessions.push({
+    var rec = {
       id: a.startedAt + '-' + a.sessionKey,
       sessionKey: a.sessionKey, name: s.name, date: a.date,
       startedAt: a.startedAt, endedAt: end,
       durationMin: Math.max(1, Math.round((end - a.startedAt) / 60000)),
       entries: entries
-    });
+    };
+    if (a.warmup && a.warmup.length) rec.warmup = a.warmup.slice();
+    data.sessions.push(rec);
     data.active = null; data.timer = null;
     save(); renderTimer();
     ui.view = 'home'; render(); window.scrollTo(0, 0);
     toast('Seans kaydedildi · ' + count + ' set');
   }
 
+  function sessionStats(key) {
+    var ex = P.sessions[key].exercises, sets = 0;
+    ex.forEach(function (e) { if (e.type !== 'cardio') sets += e.sets; });
+    return { ex: ex.length, sets: sets };
+  }
+  function doneSetCount(a) {
+    var n = 0;
+    Object.keys(a.entries).forEach(function (k) { a.entries[k].forEach(function (x) { if (x.done) n++; }); });
+    return n;
+  }
+
   // ---------- görünümler ----------
+  function largeTitle(title, eyebrow, sub) {
+    return '<header class="lt">' + (eyebrow ? '<div class="eyebrow">' + esc(eyebrow) + '</div>' : '') +
+      '<h1>' + esc(title) + '</h1>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</header>';
+  }
+  function ring(frac) {
+    var r = 14, c = 2 * Math.PI * r;
+    return '<svg class="ring" viewBox="0 0 32 32" aria-hidden="true"><circle class="bg" cx="16" cy="16" r="' + r + '"/>' +
+      '<circle class="fg" cx="16" cy="16" r="' + r + '" stroke-dasharray="' + c.toFixed(2) + '" stroke-dashoffset="' +
+      (c * (1 - Math.min(1, frac))).toFixed(2) + '"/></svg>';
+  }
+
   function viewHome() {
     var t = today();
     var auto = L.sessionForDate(t, P);
-    var h = '<p class="muted">' + esc(fmtDate(t)) + '</p>';
-    if (data.active) {
-      var an = P.sessions[data.active.sessionKey].name;
-      h += '<div class="card"><p class="muted small">Yarım seans</p><div class="today-label">' + esc(an) + '</div>' +
-        '<button class="btn-primary btn-block btn-big" data-act="resume">Devam et</button></div>';
+    var h = largeTitle('Bugün', longDate(t));
+    var a = data.active;
+    if (a) {
+      var an = P.sessions[a.sessionKey].name;
+      h += '<div class="group hero"><div class="cap live"><span class="dot"></span>Devam eden seans</div>' +
+        '<div class="name">' + esc(an) + '</div>' +
+        '<div class="stats"><div><b class="num" id="elapsed">' + L.formatDuration((Date.now() - a.startedAt) / 1000) + '</b>süre</div>' +
+        '<div><b class="num">' + doneSetCount(a) + '</b>set tamam</div></div>' +
+        '<button class="btn primary" data-act="resume">Devam et</button></div>';
     }
-    h += '<div class="card"><p class="muted small">Bugünün seansı</p>' +
-      '<div class="today-label">' + esc(auto.label) + '</div>';
     if (!auto.rest) {
-      h += '<p class="muted small">' + esc(P.sessions[auto.key].focus) + '</p>';
-      if (!data.active || data.active.sessionKey !== auto.key) {
-        h += '<button class="btn-primary btn-block btn-big" data-start="' + auto.key + '">Başla</button>';
+      var st = sessionStats(auto.key);
+      var isActive = a && a.sessionKey === auto.key;
+      if (!isActive) {
+        h += '<div class="group hero"><div class="cap">Bugünün seansı</div>' +
+          '<div class="name">' + esc(auto.label) + '</div>' +
+          '<div class="focus">' + esc(P.sessions[auto.key].focus) + '</div>' +
+          '<div class="stats"><div><b class="num">' + st.ex + '</b>hareket</div><div><b class="num">' + st.sets + '</b>set</div>' +
+          '<div><b class="num">' + warmList(auto.key).length + '</b>ısınma</div></div>' +
+          '<button class="btn primary" data-start="' + auto.key + '">Başla</button></div>';
       }
     } else {
-      h += '<p class="muted small">Antrenman yok. Esneme rutini (~15 dk).</p>';
+      h += '<div class="group hero"><div class="cap">Bugün</div><div class="name">Dinlenme günü</div>' +
+        '<div class="focus">Antrenman yok. Esneme rutini (~15 dk).</div>' +
+        '<button class="btn primary" data-nav="stretch">Esnemeye başla</button></div>';
     }
-    h += '</div>';
     h += stretchSummary();
-    h += '<h2>Başka seans seç</h2><div class="grid2">';
-    Object.keys(P.sessions).forEach(function (k) {
-      h += '<button data-start="' + k + '">' + esc(P.sessions[k].name) + '</button>';
+    h += '<div class="sec-h">Başka seans seç</div><div class="group">';
+    Object.keys(P.sessions).forEach(function (k, i) {
+      h += '<button class="cell' + (i ? ' sep' : '') + '" data-start="' + k + '"><span class="grow"><span class="t1" style="display:block">' +
+        esc(P.sessions[k].name) + '</span><span class="t2" style="display:block">' + esc(P.sessions[k].focus) + '</span></span>' + CHEV + '</button>';
     });
     h += '</div>';
     if (L.bonusDoneThisWeek(data.sessions, t)) {
-      h += '<p class="muted small">Bu hafta bonus yapıldı: Pazar Alt B\'de lateral raise atlanır.</p>';
+      h += '<div class="sec-f">Bu hafta bonus yapıldı: Pazar Alt B\'de lateral raise atlanır.</div>';
     }
     return h;
   }
@@ -254,146 +400,170 @@
   function stretchSummary() {
     var t = today(), done = (data.stretch.days[t] || []).length, total = P.stretches.length;
     var streak = L.stretchStreak(data.stretch.days, t, total);
-    return '<button class="card btn-block" style="text-align:left" data-nav="stretch">' +
-      '<div class="row"><div class="grow"><b>Esneme</b> <span class="muted">' + done + '/' + total + '</span></div>' +
-      '<div class="muted small">Seri: ' + streak + ' gün</div></div>' +
-      '<div class="progress"><i style="width:' + Math.round(done / total * 100) + '%"></i></div></button>';
+    return '<div class="group"><button class="cell" data-nav="stretch">' + ring(done / total) +
+      '<span class="grow"><span class="t1" style="display:block">Esneme</span><span class="t2" style="display:block">' +
+      done + '/' + total + ' hareket · seri ' + streak + ' gün</span></span>' + CHEV + '</button></div>';
   }
 
   function setRow(ex, i, st) {
     var cls = 'set' + (st.done ? ' done' : '');
     var dk = ' data-ex="' + ex.key + '" data-i="' + i + '"';
-    var check = '<button class="check" data-check' + dk + ' aria-label="Set ' + (i + 1) + ' tamam">✓</button>';
+    var check = '<button class="chk" data-check' + dk + ' aria-label="Set ' + (i + 1) + (st.done ? ' tamamlandı, geri al' : ' tamam') + '">' + ic('check') + '</button>';
+    var n = '<span class="n num">' + (i + 1) + '</span>';
     if (ex.type === 'cardio') {
-      return '<div class="' + cls + ' cardio"><span class="n">' + (i + 1) + '</span>' +
-        '<input inputmode="decimal" placeholder="dk" value="' + esc(st.min) + '" data-f="min"' + dk + '>' + check + '</div>';
+      return '<div class="' + cls + ' cardio">' + n +
+        '<input inputmode="decimal" placeholder="dakika" aria-label="Dakika" value="' + esc(st.min) + '" data-f="min"' + dk + '>' + check + '</div>';
     }
-    var rir = '<input class="rir" inputmode="decimal" placeholder="RIR" value="' + esc(st.rir) + '" data-f="rir"' + dk + '>';
-    var reps = '<input inputmode="numeric" pattern="[0-9]*" placeholder="' + (ex.type === 'max' || ex.type === 'pullup' ? 'maks' : 'tekrar') +
+    var rir = '<input class="rir" inputmode="decimal" placeholder="–" aria-label="RIR" value="' + esc(st.rir) + '" data-f="rir"' + dk + '>';
+    var reps = '<input inputmode="numeric" pattern="[0-9]*" aria-label="Tekrar" placeholder="' + (ex.type === 'max' || ex.type === 'pullup' ? 'maks' : 'tekrar') +
       '" value="' + esc(st.r) + '" data-f="r"' + dk + '>';
     if (ex.type === 'max') {
-      return '<div class="' + cls + ' reps-only"><span class="n">' + (i + 1) + '</span>' + reps + rir + check + '</div>';
+      return '<div class="' + cls + ' reps-only">' + n + reps + rir + check + '</div>';
     }
-    var w = '<input inputmode="decimal" placeholder="' + (ex.type === 'pullup' ? '+kg' : esc(unitOf(ex))) +
+    var w = '<input inputmode="decimal" aria-label="Ağırlık" placeholder="' + (ex.type === 'pullup' ? '+kg' : esc(unitOf(ex))) +
       '" value="' + esc(st.w) + '" data-f="w"' + dk + '>';
-    return '<div class="' + cls + '"><span class="n">' + (i + 1) + '</span>' + w + '<span class="x">x</span>' + reps + rir + check + '</div>';
+    return '<div class="' + cls + '">' + n + w + reps + rir + check + '</div>';
   }
 
-  function labelsRow(ex) {
-    if (ex.type === 'cardio') return '';
-    if (ex.type === 'max') return '<div class="labels reps-only"><span></span><span>tekrar</span><span>RIR</span><span></span></div>';
-    return '<div class="labels"><span></span><span>' + (ex.type === 'pullup' ? 'ek ağırlık' : esc(unitOf(ex))) +
-      '</span><span></span><span>tekrar</span><span>RIR</span><span></span></div>';
+  function colsRow(ex) {
+    if (ex.type === 'cardio') return '<div class="cols cardio"><span>Set</span><span>Dakika</span><span></span></div>';
+    if (ex.type === 'max') return '<div class="cols reps-only"><span>Set</span><span>Tekrar</span><span>RIR</span><span></span></div>';
+    return '<div class="cols"><span>Set</span><span>' + (ex.type === 'pullup' ? 'Ek kg' : esc(unitOf(ex))) +
+      '</span><span>Tekrar</span><span>RIR</span><span></span></div>';
   }
 
-  function exBlock(ex, skip) {
+  function exBlock(ex, skip, sepCls) {
     var a = data.active;
     var last = L.lastSetsFor(data.sessions, ex.key);
     var hint = last ? L.progressionHint(ex, last.sets) : null;
     var meta = repsText(ex) + (ex.rest && ex.rest !== '—' ? ' · ' + ex.rest : '') + (ex.rir ? ' · RIR ' + ex.rir : '');
-    var h = '<div class="ex-head"><div><div class="ex-name">' + esc(ex.name) + '</div>' +
+    var h = '<div class="ex' + (skip ? ' dim' : '') + (sepCls || '') + '"><div class="ex-head"><div class="grow"><div class="ex-name">' + esc(ex.name) + '</div>' +
       '<div class="ex-meta">' + esc(meta) + '</div></div>';
     if (ex.type === 'weight') {
-      h += '<button class="unit" data-unit="' + ex.key + '" aria-label="Birimi değiştir">' + esc(unitOf(ex)) + '</button>';
+      h += '<button class="unit" data-unit="' + ex.key + '" aria-label="Birimi değiştir (' + esc(unitOf(ex)) + ')"><span>' + esc(unitOf(ex)) + '</span></button>';
     }
     h += '</div>';
     if (ex.note) h += '<div class="ex-note">' + esc(ex.note) + '</div>';
-    if (skip) h += '<span class="badge skip">Bu hafta atla (bonus yapıldı)</span>';
-    if (hint) h += '<span class="badge ' + (hint.kind === 'down' ? 'down' : 'up') + '">' + esc(hint.text) + '</span>';
-    if (last) {
-      h += '<div class="last">Son: ' + esc(last.sets.map(function (s) { return L.formatSet(s, ex); }).join(' · ')) +
-        ' <button class="link" data-exhist="' + ex.key + '">geçmiş</button></div>';
+    if (skip || hint) {
+      h += '<div class="chips">';
+      if (skip) h += '<span class="chip skip">Bu hafta atla · bonus yapıldı</span>';
+      if (hint) h += '<span class="chip ' + (hint.kind === 'down' ? 'down' : 'up') + '">' + ic(hint.kind === 'down' ? 'down' : 'up') + esc(hint.text) + '</span>';
+      h += '</div>';
     }
-    h += labelsRow(ex);
+    if (last) {
+      h += '<div class="last"><span class="grow">Son <b class="num">' + esc(setsLine(last.sets, ex)) + '</b></span>' +
+        '<button data-exhist="' + ex.key + '">Geçmiş</button></div>';
+    } else {
+      h += '<div style="height:8px"></div>';
+    }
+    h += '<div class="sets">' + colsRow(ex);
     (a.entries[ex.key] || []).forEach(function (st, i) { h += setRow(ex, i, st); });
-    return h;
+    return h + '</div></div>';
   }
 
   function viewSession() {
     var a = data.active;
     if (!a) { ui.view = 'home'; return viewHome(); }
     var s = P.sessions[a.sessionKey];
-    var h = '<div class="session-bar"><div class="row"><div class="grow"><h1>' + esc(s.name) + '</h1>' +
-      '<div class="muted small">' + esc(fmtDate(a.date)) + ' · <span id="elapsed">' +
-      L.formatDuration((Date.now() - a.startedAt) / 1000) + '</span></div></div>' +
-      '<button class="btn-primary" data-act="finish">Seansı bitir</button></div></div>';
+    var h = '<div class="navbar"><div class="side"><button class="back" data-act="home">' + ic('back') + 'Bugün</button></div>' +
+      '<div class="mid"><b>' + esc(s.name) + '</b><span class="num" id="elapsed">' +
+      L.formatDuration((Date.now() - a.startedAt) / 1000) + '</span></div>' +
+      '<div class="side r"><button class="pill primary" data-act="finish">Bitir</button></div></div>';
+    h += largeTitle(s.name, longDate(a.date), esc(s.focus));
+    h += viewWarm(a);
     var done = {};
     s.exercises.forEach(function (ex) {
       if (done[ex.key]) return;
       if (ex.superset) {
         var group = s.exercises.filter(function (e) { return e.superset === ex.superset; });
-        h += '<div class="card superset"><p class="muted small">Süperset · ' + group.length + ' hareket art arda, sonra dinlen</p>';
-        group.forEach(function (g) { done[g.key] = true; h += '<div class="sub">' + exBlock(g, false) + '</div>'; });
+        h += '<div class="group"><div class="ss-tag">Süperset <span>· ' + group.length + ' hareket art arda, sonra dinlen</span></div>';
+        group.forEach(function (g, i) { done[g.key] = true; h += exBlock(g, false, i ? ' sep' : ''); });
         h += '</div>';
       } else {
         done[ex.key] = true;
         var skip = L.shouldSkipExercise(ex, a.sessionKey, data.sessions, a.date);
-        h += '<div class="card' + (skip ? ' dim' : '') + '">' + exBlock(ex, skip) + '</div>';
+        h += '<div class="group">' + exBlock(ex, skip) + '</div>';
       }
     });
-    h += '<button class="btn-danger btn-block" data-act="discard" style="margin-top:16px">Seansı sil (kaydetme)</button>';
+    h += '<div class="group" style="margin-top:32px"><button class="cell danger" data-act="discard">Seansı sil (kaydetme)</button></div>';
     return h;
   }
 
   function viewStretch() {
     var t = today(), on = data.stretch.days[t] || [], total = P.stretches.length;
     var streak = L.stretchStreak(data.stretch.days, t, total);
-    var h = '<h1>Esneme</h1><p class="muted">' + esc(fmtDate(t)) + ' · ' + on.length + '/' + total +
-      ' · Seri: <b>' + streak + ' gün</b></p><div class="progress"><i style="width:' +
-      Math.round(on.length / total * 100) + '%"></i></div>';
+    var h = largeTitle('Esneme', longDate(t));
+    h += '<div class="group"><div class="prog"><div class="grow"><div class="big num">' + on.length + '/' + total + ' <span>tamam</span></div>' +
+      '<div class="bar"><i style="width:' + Math.round(on.length / total * 100) + '%"></i></div></div>' +
+      '<div class="streak"><b class="num">' + streak + '</b>gün seri</div></div></div>';
+    h += '<div class="sec-h">Rutin · ~15 dk</div><div class="group">';
     P.stretches.forEach(function (s, i) {
       var isOn = on.indexOf(i) >= 0;
-      h += '<button class="stretch-item' + (isOn ? ' on' : '') + '" data-stretch="' + i + '">' +
-        '<span class="tick">' + (isOn ? '✓' : i + 1) + '</span><span><b>' + esc(s.name) + '</b><br>' +
-        '<span class="dose">' + esc(s.dose) + ' · ' + esc(s.target) + '</span></span></button>';
+      h += '<button class="cell' + (i ? ' sep in54' : '') + (isOn ? ' on' : '') + '" data-stretch="' + i + '">' +
+        '<span class="tick numd">' + (isOn ? ic('check') : (i + 1)) + '</span><span class="grow"><span class="t1" style="display:block"><b>' + esc(s.name) + '</b></span>' +
+        '<span class="t2" style="display:block">' + esc(s.dose) + ' · ' + esc(s.target) + '</span></span></button>';
     });
-    h += '<div class="card small muted">' + P.stretchRules.map(esc).join('<br>') + '</div>';
+    h += '</div><div class="sec-f">' + P.stretchRules.map(esc).join('<br>') + '</div>';
     return h;
   }
 
   function viewHistory() {
     var list = data.sessions.slice().sort(function (a, b) { return b.endedAt - a.endedAt; });
-    var h = '<h1>Geçmiş</h1>';
-    if (!list.length) return h + '<p class="muted">Henüz tamamlanan seans yok.</p>';
-    list.forEach(function (s) {
+    var h = largeTitle('Geçmiş', list.length ? list.length + ' seans' : '');
+    if (!list.length) return h + '<div class="empty">' + ic('clock') + 'Henüz tamamlanan seans yok.<br>Bitirdiğin seanslar burada görünür.</div>';
+    h += '<div class="group">';
+    list.forEach(function (s, idx) {
       var keys = Object.keys(s.entries || {});
       var open = ui.openHist === s.id;
-      h += '<div class="card"><button class="hist-item btn-block" style="background:none;border:none;padding:0" data-hist="' + esc(s.id) + '">' +
-        '<div class="row"><div class="grow"><b>' + esc(s.name) + '</b><br><span class="muted small">' + esc(fmtDate(s.date)) +
-        '</span></div><span class="muted small">' + s.durationMin + ' dk · ' + keys.length + ' hareket</span></div></button>';
+      var wc = s.warmup && s.warmup.length ? warmCount(s.sessionKey, s.warmup) : null;
+      h += '<button class="cell hist' + (idx ? ' sep' : '') + (open ? ' open' : '') + '" data-hist="' + esc(s.id) + '" aria-expanded="' + open + '">' +
+        '<span class="grow"><span class="t1" style="display:block">' + esc(s.name) + '</span>' +
+        '<span class="t2" style="display:block">' + esc(fmtDate(s.date)) + ' · ' + s.durationMin + ' dk · ' + keys.length + ' hareket' +
+        (wc ? ' · <span class="mini">' + ic('check') + 'ısınma ' + wc.done + '/' + wc.total + '</span>' : '') + '</span></span>' + CHEV + '</button>';
       if (open) {
         keys.forEach(function (k) {
           var ex = findEx(k) || { key: k, name: k, type: 'weight' };
-          h += '<button class="hist-ex btn-block" style="text-align:left;margin-top:6px" data-exhist="' + esc(k) + '">' + esc(ex.name) +
-            '<br><span class="muted small">' + esc(s.entries[k].map(function (x) { return L.formatSet(x, ex) + (x.u && ex.type === 'weight' ? ' ' + x.u : ''); }).join(' · ')) + '</span></button>';
+          h += '<button class="cell hist-sub sep" data-exhist="' + esc(k) + '"><span class="grow"><span class="t1" style="display:block">' + esc(ex.name) +
+            '</span><span class="t2 num" style="display:block">' + esc(s.entries[k].map(function (x) {
+              return L.formatSet(x, ex).replace('x', '×') + (x.u && ex.type === 'weight' ? ' ' + x.u : '');
+            }).join(' · ')) + '</span></span>' + CHEV + '</button>';
         });
       }
-      h += '</div>';
     });
-    return h;
+    return h + '</div>';
   }
 
+  var BACK_LABEL = { history: 'Geçmiş', session: 'Seans', home: 'Bugün' };
   function viewExercise() {
     var ex = findEx(ui.exKey) || { key: ui.exKey, name: ui.exKey, type: 'weight' };
     var hist = L.historyFor(data.sessions, ui.exKey);
-    var h = '<button class="link" data-back>‹ geri</button><h1>' + esc(ex.name) + '</h1>';
-    if (!hist.length) return h + '<p class="muted">Kayıt yok.</p>';
-    h += '<table><tr><th>Tarih</th><th>Setler</th></tr>';
-    hist.forEach(function (x) {
-      h += '<tr><td>' + esc(fmtDate(x.date)) + '</td><td>' + esc(x.sets.map(function (s) {
-        return L.formatSet(s, ex) + (s.u && ex.type === 'weight' ? ' ' + s.u : '') + (s.rir != null ? ' @' + numStr(s.rir) : '');
-      }).join(' · ')) + '</td></tr>';
+    var h = '<div class="navbar"><div class="side"><button class="back" data-back>' + ic('back') + esc(BACK_LABEL[prevBackView] || 'Geri') +
+      '</button></div><div class="mid"></div><div class="side r"></div></div>';
+    h += largeTitle(ex.name, 'Hareket geçmişi', hist.length ? hist.length + ' kayıt' : '');
+    if (!hist.length) return h + '<div class="empty">' + ic('dumbbell') + 'Bu hareket için kayıt yok.</div>';
+    h += '<div class="group">';
+    hist.forEach(function (x, i) {
+      var p = x.date.split('-');
+      h += '<div class="cell hrow' + (i ? ' sep' : '') + '"><span class="date num">' + p[2] + '.' + p[1] + '.' + p[0] +
+        '<span>' + L.DAY_NAMES[L.dayOfWeek(x.date)] + '</span></span><span class="sets-t num">' + esc(x.sets.map(function (s) {
+          return L.formatSet(s, ex).replace('x', '×') + (s.u && ex.type === 'weight' ? ' ' + s.u : '') + (s.rir != null ? ' @' + numStr(s.rir) : '');
+        }).join(' · ')) + '</span></div>';
     });
-    return h + '</table>';
+    return h + '</div>';
   }
 
   function viewBackup() {
-    return '<h1>Yedek</h1><p class="muted">Tüm veri yalnız bu cihazda (tarayıcı deposu). Düzenli dışa aktar; ' +
-      'uygulama silinirse ya da Safari verisi temizlenirse kayıtlar gider.</p>' +
-      '<div class="card"><p>' + data.sessions.length + ' seans · ' + Object.keys(data.stretch.days).length + ' esneme günü</p>' +
-      '<button class="btn-primary btn-block btn-big" data-act="export">Dışa aktar (JSON)</button>' +
-      '<button class="btn-block btn-big" style="margin-top:10px" data-act="import">İçe aktar…</button></div>' +
-      '<p class="muted small">Program ' + esc(P.version) + '</p>';
+    var h = largeTitle('Yedek');
+    h += '<div class="sec-h">Bu cihazda</div><div class="group">' +
+      '<div class="cell"><span class="grow t1">Seans</span><span class="val num">' + data.sessions.length + '</span></div>' +
+      '<div class="cell sep"><span class="grow t1">Esneme günü</span><span class="val num">' + Object.keys(data.stretch.days).length + '</span></div></div>' +
+      '<div class="sec-f">Tüm veri yalnız bu cihazda (tarayıcı deposu). Uygulama silinirse ya da Safari verisi temizlenirse kayıtlar gider; düzenli dışa aktar.</div>';
+    h += '<div class="sec-h">Yedekleme</div><div class="group">' +
+      '<button class="cell action" data-act="export"><span class="ico-box">' + ic('share') + '</span><span class="grow t1">Dışa aktar (JSON)</span></button>' +
+      '<button class="cell action sep in58" data-act="import"><span class="ico-box">' + ic('download') + '</span><span class="grow t1">İçe aktar…</span></button></div>' +
+      '<div class="sec-f">İçe aktarma, onaydan sonra bu cihazdaki verinin tamamen yerini alır.</div>';
+    h += '<div class="sec-f" style="padding-top:24px;text-align:center">Program ' + esc(P.version) + '</div>';
+    return h;
   }
 
   var prevBackView = 'history';
@@ -406,9 +576,11 @@
     else if (v === 'backup') h = viewBackup();
     else h = viewHome();
     $app.innerHTML = h;
-    var navKey = ui.view === 'session' ? 'home' : (ui.view === 'exercise' ? 'history' : ui.view);
+    var navKey = ui.view === 'session' ? 'home' : (ui.view === 'exercise' ? (prevBackView === 'history' ? 'history' : 'home') : ui.view);
     Array.prototype.forEach.call($nav.querySelectorAll('[data-nav]'), function (b) {
-      b.classList.toggle('on', b.getAttribute('data-nav') === navKey);
+      var on = b.getAttribute('data-nav') === navKey;
+      b.classList.toggle('on', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
   }
   function go(view) { ui.view = view; render(); window.scrollTo(0, 0); }
@@ -421,10 +593,19 @@
 
     if (t.hasAttribute('data-nav')) {
       var nv = t.getAttribute('data-nav');
-      if (nv === 'home' && data.active) nv = 'session';
+      // Sekme çubuğundan "Bugün": yarım seans varsa doğrudan seansa (v1 davranışı); ana ekrandayken ana ekran kalır
+      if (nv === 'home' && data.active && $nav.contains(t) && ui.view !== 'home') nv = 'session';
       return go(nv);
     }
     if (t.hasAttribute('data-start')) { unlockAudio(); return requestStart(t.getAttribute('data-start')); }
+    if (t.hasAttribute('data-warmtoggle')) {
+      var c = warmCount(data.active.sessionKey, data.active.warmup || []);
+      var isOpen = ui.warmOpen === null ? c.done < c.total : ui.warmOpen;
+      ui.warmOpen = !isOpen; render(); window.scrollTo(0, y); return;
+    }
+    if (t.hasAttribute('data-warm')) {
+      toggleWarm(t.getAttribute('data-warm')); render(); window.scrollTo(0, y); return;
+    }
     if (t.hasAttribute('data-check')) {
       unlockAudio();
       var key = t.getAttribute('data-ex'), i = +t.getAttribute('data-i');
@@ -463,27 +644,25 @@
       var p = arr.indexOf(idx);
       if (p >= 0) arr.splice(p, 1); else arr.push(idx);
       save(); render(); window.scrollTo(0, y);
-      if (arr.length === P.stretches.length && p < 0) toast('Esneme tamam!');
+      if (arr.length === P.stretches.length && p < 0) toast('Esneme tamam');
       return;
     }
     var act = t.getAttribute('data-act');
     if (act === 'resume') return go('session');
+    if (act === 'home') return go('home');
     if (act === 'finish') {
-      var cnt = 0;
-      Object.keys(data.active.entries).forEach(function (k) {
-        data.active.entries[k].forEach(function (x) { if (x.done) cnt++; });
-      });
-      return ask('<h2>Seansı bitir?</h2><p>' + cnt + ' işaretli set kaydedilecek. İşaretlenmemiş setler kaydedilmez.</p>', [
-        { label: 'Vazgeç' },
-        { label: 'Bitir ve kaydet', cls: 'btn-primary', action: finishSession }
+      var cnt = doneSetCount(data.active);
+      return ask('Seansı bitir?', '<b>' + cnt + ' işaretli set</b> kaydedilecek. İşaretlenmemiş setler kaydedilmez.', [
+        { label: 'Bitir ve kaydet', cls: 'strong', action: finishSession },
+        { label: 'Vazgeç', cancel: true }
       ]);
     }
     if (act === 'discard') {
-      return ask('<h2>Seans silinsin mi?</h2><p>Bu seansın girişleri kaydedilmeden silinir.</p>', [
-        { label: 'Vazgeç' },
-        { label: 'Sil', cls: 'btn-danger', action: function () {
+      return ask('Seans silinsin mi?', 'Bu seansın girişleri kaydedilmeden silinir.', [
+        { label: 'Seansı sil', cls: 'danger', action: function () {
           data.active = null; data.timer = null; save(); renderTimer(); go('home');
-        } }
+        } },
+        { label: 'Vazgeç', cancel: true }
       ]);
     }
     if (act === 'export') return exportData();
@@ -544,18 +723,18 @@
       var obj, err;
       try { obj = JSON.parse(r.result); err = L.validateBackup(obj); } catch (e) { err = 'JSON okunamadı'; }
       if (err) {
-        return ask('<h2>İçe aktarılamadı</h2><p>' + esc(err) + '</p>', [{ label: 'Tamam' }]);
+        return ask('İçe aktarılamadı', esc(err), [{ label: 'Tamam', cancel: true }]);
       }
       var d = obj.data;
-      ask('<h2>Yedek içe aktarılsın mı?</h2><p>Yedekte ' + d.sessions.length + ' seans var (' +
+      ask('Yedek içe aktarılsın mı?', 'Yedekte ' + d.sessions.length + ' seans var (' +
         esc((obj.exportedAt || '').slice(0, 10)) + '). <b>Bu cihazdaki mevcut veri tamamen değiştirilecek</b> ' +
-        '(şu an ' + data.sessions.length + ' seans).</p>', [
-        { label: 'Vazgeç' },
-        { label: 'İçe aktar', cls: 'btn-primary', action: function () {
+        '(şu an ' + data.sessions.length + ' seans).', [
+        { label: 'İçe aktar', cls: 'strong', action: function () {
           var e2 = emptyData();
           Object.keys(e2).forEach(function (k) { if (d[k] === undefined) d[k] = e2[k]; });
           data = d; save(); renderTimer(); go('home'); toast('Yedek yüklendi');
-        } }
+        } },
+        { label: 'Vazgeç', cancel: true }
       ]);
     };
     r.readAsText(f);

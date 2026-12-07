@@ -1,20 +1,23 @@
 # Antrenman Takip (PWA)
 
 iPhone için Türkçe, çevrimdışı çalışan antrenman ve esneme takip uygulaması. Derleme adımı
-yok, dış kütüphane yok; tüm veri cihazda (localStorage) durur.
+yok, dış kütüphane ya da web fontu yok; tüm veri cihazda (localStorage) durur.
+
+v2: iOS yerel görünüm (koyu mod sistem renkleri, inset grouped listeler, alt sekme çubuğu,
+yüzen dinlenme sayacı) ve her seansın başında o güne ait katlanabilir ısınma kartı.
 
 ## Yapı
 
 | Dosya | Ne yapar |
 |---|---|
 | `index.html` | Tek sayfa iskeleti, iOS meta etiketleri |
-| `style.css` | Koyu tema, büyük dokunma alanları, çentik (safe-area) uyumu |
-| `program.js` | **Program ve esneme verisi** — tek kaynak |
+| `style.css` | iOS koyu mod görünümü: sistem yazı tipi, `#000`/`#1C1C1E` zemin, tek vurgu rengi iOS yeşili `#30D158`, ≥44 px dokunma alanı, çentik (safe-area) uyumu |
+| `program.js` | **Program, ısınma ve esneme verisi** — tek kaynak |
 | `logic.js` | Saf mantık: gün seçimi, dinlenme süresi, ilerleme önerisi, bonus-hafta kuralı, esneme serisi |
 | `app.js` | Arayüz, kayıt, dinlenme sayacı, yedek |
 | `sw.js` | Service worker — tüm dosyaları önbelleğe alır (çevrimdışı) |
 | `manifest.webmanifest` | PWA bilgisi (standalone) |
-| `icons/` | Uygulama ikonları (`node tools/make-icons.js` ile üretilir) |
+| `icons/` | Uygulama ikonları: siyah zemin, iOS yeşili dambıl (`node tools/make-icons.js` ile üretilir) |
 | `tests/run.js` | Bağımlılıksız testler: `node tests/run.js` |
 
 ## Program dosyasını düzenleme
@@ -36,12 +39,17 @@ dosyalarıdır; değişiklik önce orada yapılır, sonra `program.js`'e aynen i
   kaydedildiyse hareket "Bu hafta atla" olarak soluk gelir.
 - Gün → seans eşlemesi `PROGRAM.schedule` (0 = Pazar … 6 = Cumartesi; `null` = dinlenme).
 - Esneme listesi `PROGRAM.stretches`.
+- Isınma `PROGRAM.warmups` altında, seans anahtarıyla (`ustA` ve `ustB` aynı listeyi kullanır).
+  Kaynak: vault'taki `Antrenman Programı.md` → "Isınma protokolü (gün gün)". Her madde
+  `{ text }`, rampa setleri `{ text, sub: [...] }`; `text` vault'taki maddenin aynısıdır. Vault
+  değişince buraya aynen işle; `node tests/run.js` vault dosyası bulunursa (repo ile vault yan
+  yana, ya da `GLOWUP_VAULT_MD` ortam değişkeni) maddeleri metin metin karşılaştırır.
 - Hareket birimi uygulamada birim düğmesine dokunarak da değiştirilebilir (cihazda saklanır).
 
 Değişiklikten sonra:
 
 1. `node tests/run.js` çalıştır.
-2. `sw.js` içindeki `CACHE` sürümünü artır (`glowup-tracker-v1` → `-v2`). Artırmazsan telefon
+2. `sw.js` içindeki `CACHE` sürümünü artır (şu an `glowup-tracker-v2` → `-v3`). Artırmazsan telefon
    eski sürümü önbellekten göstermeye devam eder.
 
 ## Yerel deneme
@@ -80,3 +88,16 @@ de silebilir. Bu yüzden:
   (aralıkta alt değer). Bir setin ağırlığını değiştirince işaretlenmemiş sonraki setlere taşınır.
 - Yarım seans her tuşta kaydedilir; uygulama kapanıp açılınca kaldığı yerden devam eder.
 - "Seansı bitir" yalnız işaretli setleri, tarih ve süreyle kaydeder.
+- Seans ekranının en üstünde **Isınma** kartı: maddeye dokun → işaretlenir; rampa maddesinde
+  her set ayrı işaretlenir (üst maddeye dokunmak hepsini birden işaretler). Hepsi bitince kart
+  "Isınma tamam" olarak kapanır; başlığa dokunarak yeniden açılır. Isınma işaretleri seansla
+  birlikte saklanır (`warmup` alanı), Geçmiş'te "ısınma 9/9" olarak görünür; "Son:" değerlerini
+  ve ilerleme önerisini etkilemez.
+- Dinlenme sayacı altta yüzen kapsüldür: +30 sn ya da Atla.
+
+## Veri uyumluluğu
+
+localStorage anahtarı (`glowup-tracker.v1`) ve kayıt biçimi v1 ile aynıdır; v1'de girilen
+kayıtlar v2'de aynen görünür. v2 yalnız isteğe bağlı `warmup` alanını ekler (yarım seansta
+`active.warmup`, biten seansta `sessions[].warmup`); eski kayıtlarda bu alanın olmaması sorun
+değildir.

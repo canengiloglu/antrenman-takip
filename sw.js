@@ -1,6 +1,8 @@
 /* Service worker: tüm dosyaları önbelleğe alır, çevrimdışı çalışır.
  * Bir dosya değişince CACHE sürümünü artır (README'ye bak), yoksa telefon eski sürümü gösterir. */
-var CACHE = 'glowup-tracker-v2';
+// Aynı adreste (origin) başka uygulamalar da yayınlanır; yalnız PREFIX'li kendi önbellekleri silinir.
+var PREFIX = 'glowup-tracker-';
+var CACHE = PREFIX + 'v3';
 var FILES = [
   './',
   './index.html',
@@ -20,7 +22,7 @@ self.addEventListener('install', function (e) {
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(keys.filter(function (k) { return k.indexOf(PREFIX) === 0 && k !== CACHE; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 

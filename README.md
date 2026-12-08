@@ -49,8 +49,9 @@ dosyalarıdır; değişiklik önce orada yapılır, sonra `program.js`'e aynen i
 Değişiklikten sonra:
 
 1. `node tests/run.js` çalıştır.
-2. `sw.js` içindeki `CACHE` sürümünü artır (şu an `glowup-tracker-v2` → `-v3`). Artırmazsan telefon
+2. `sw.js` içindeki `CACHE` sürümünü artır (şu an `glowup-tracker-v3` → `-v4`). Artırmazsan telefon
    eski sürümü önbellekten göstermeye devam eder.
+   `glowup-tracker-` önekini değiştirme: aynı adreste başka uygulamalar da olduğundan `sw.js` yalnız bu önekle başlayan eski önbellekleri siler.
 
 ## Yerel deneme
 

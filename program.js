@@ -78,7 +78,7 @@
   };
 
   var PROGRAM = {
-    version: 'v1 + ısınma (2026-12-07)',
+    version: 'v1 + ısınma + Bayesian notu (2026-12-08)',
     sessions: {
       ustA: {
         name: 'Üst A',
@@ -90,7 +90,7 @@
           { key: 'lat-pulldown', name: 'Lat pulldown', sets: 2, reps: [8, 12], rest: '2 dk', note: 'Tam açılış, göğse çek', unit: 'kg', type: 'weight', rir: '0' },
           { key: 'cable-lateral-raise', name: 'Kablo lateral raise, tek kol', sets: 3, reps: [12, 20], rest: '60-90 sn', note: 'Her kol ayrı', unit: 'lbs', type: 'weight', rir: '0' },
           { key: 'overhead-cable-triceps', name: 'Overhead kablo triceps, halat', sets: 2, reps: [10, 15], rest: '60-90 sn', note: '', unit: 'lbs', type: 'weight', rir: '0' },
-          { key: 'bayesian-cable-curl', name: 'Bayesian kablo curl', sets: 2, reps: [10, 15], rest: '60-90 sn', note: 'Alt makara, kabloya sırt dön, kol gövdenin arkasında başlar', unit: 'lbs', type: 'weight', rir: '0' },
+          { key: 'bayesian-cable-curl', name: 'Bayesian kablo curl', sets: 2, reps: [10, 15], rest: '60-90 sn', note: 'Alt makara, kabloya sırt dön, kol gövdenin arkasında başlar. Gövde sabit kalacak kadar ağırlık; ön-arka adım, karın ve kalça sıkı; kabloya gövdeyi bükmeden geç', unit: 'lbs', type: 'weight', rir: '0' },
           { key: 'face-pull', name: 'Face pull', sets: 2, reps: [15, 20], rest: '60 sn', note: '', unit: 'lbs', type: 'weight', rir: '0' },
           { key: 'wrist-curl', name: 'Wrist curl', sets: 2, reps: [12, 20], rest: '60 sn', note: 'Avuç yukarı, ağırlık parmak uçlarına yuvarlansın', unit: 'kg', type: 'weight', rir: '0' }
         ]
@@ -144,7 +144,7 @@
         exercises: [
           { key: 'cable-lateral-raise', name: 'Kablo lateral raise, tek kol', sets: 3, reps: [12, 20], rest: '60-90 sn', note: '', unit: 'lbs', type: 'weight', rir: '0' },
           { key: 'cable-rear-delt-fly', name: 'Rear delt fly, kablo', sets: 2, reps: [15, 20], rest: '60-90 sn', note: '', unit: 'lbs', type: 'weight', rir: '0' },
-          { key: 'bayesian-cable-curl', name: 'Bayesian kablo curl', sets: 2, reps: [10, 15], rest: '60-90 sn', note: '', unit: 'lbs', type: 'weight', rir: '0' },
+          { key: 'bayesian-cable-curl', name: 'Bayesian kablo curl', sets: 2, reps: [10, 15], rest: '60-90 sn', note: 'Alt makara, kabloya sırt dön, kol gövdenin arkasında başlar. Gövde sabit kalacak kadar ağırlık; ön-arka adım, karın ve kalça sıkı; kabloya gövdeyi bükmeden geç', unit: 'lbs', type: 'weight', rir: '0' },
           { key: 'overhead-cable-triceps', name: 'Overhead kablo triceps', sets: 2, reps: [10, 15], rest: '60-90 sn', note: '', unit: 'lbs', type: 'weight', rir: '0' },
           { key: 'wrist-curl', name: 'Wrist curl', sets: 2, reps: [12, 20], rest: '60-90 sn', note: '', unit: 'kg', type: 'weight', rir: '0' },
           { key: 'cable-crunch', name: 'Cable crunch', sets: 2, reps: [10, 15], rest: '60-90 sn', note: '', unit: 'lbs', type: 'weight', rir: '0' },
